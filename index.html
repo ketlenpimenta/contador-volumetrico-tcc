@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Contador de Tráfego — TCC Kétlen</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,sans-serif;background:#f4f4f4;color:#111;user-select:none}
+  .app{max-width:620px;margin:auto;padding:16px}
+  h1{font-size:20px;text-align:center;margin:4px 0 12px}
+  
+  /* Tela de Setup */
+  #setupScreen{background:white;padding:20px;border-radius:16px;box-shadow:0 2px 8px #0001;margin-bottom:14px}
+  label{font-weight:bold;display:block;margin-top:10px;font-size:13px;color:#333}
+  input, select{width:100%;padding:10px;margin-top:5px;border:1px solid #ccc;border-radius:8px;font-size:15px}
+  .btn-start{width:100%;background:#0056b3;color:white;border:none;padding:15px;margin-top:20px;border-radius:8px;font-size:16px;font-weight:bold}
+  
+  /* Tela de Contagem */
+  #countScreen{display:none}
+  .status{background:white;border-radius:16px;padding:14px;text-align:center;box-shadow:0 2px 8px #0001;margin-bottom:14px}
+  .interval{font-size:25px;font-weight:700}
+  .timer{font-size:18px;margin-top:5px;color:#d9534f;font-weight:bold}
+  .meta-info{font-size:11px;color:#555;margin-bottom:5px;text-transform:uppercase;line-height:1.4}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .btn-count{border:0;border-radius:18px;background:white;min-height:130px;box-shadow:0 3px 10px #0002;font-size:18px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .btn-count:active{transform:scale(.97);background:#e9ecef}
+  .count{display:block;font-size:38px;margin-top:5px;color:#0056b3}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+  .controls button{min-height:52px;font-size:14px;background:#222;color:white;border:none;border-radius:8px;font-weight:bold}
+  .controls .secondary{background:#ddd;color:#111}
+  .tablebox{background:white;border-radius:16px;padding:10px;overflow:auto}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{padding:7px;border-bottom:1px solid #ddd;text-align:center}
+  th{white-space:nowrap;background:#f8f9fa}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🚦 TCC: Coleta Volumétrica (Londrina)</h1>
+  
+  <!-- TELA DE CONFIGURAÇÃO -->
+  <div id="setupScreen">
+    <p style="font-size:14px; color:#555; text-align:center; margin-top:0;">Preencha os dados da estação antes de iniciar.</p>
+    
+    <label for="dataColeta">Data da Coleta:</label>
+    <input type="date" id="dataColeta" required>
+
+    <label for="estacaoSelect">Estação de Pesquisa:</label>
+    <select id="estacaoSelect">
+      <option value="Estacao 1 - R. Pref. Faria Lima">Estação 1 (Rua Prefeito Faria Lima)</option>
+      <option value="Estacao 2 - Av. Ayrton Senna">Estação 2 (Avenida Ayrton Senna da Silva)</option>
+      <option value="Estacao 3 - Av. da Maratona">Estação 3 (Avenida da Maratona)</option>
+      <option value="Estacao 4 - Av. Jose Alves Nunes">Estação 4 (Avenida José Alves Nunes)</option>
+    </select>
+
+    <label for="sentidoVia">Sentido de Circulação (Ex: Bairro-Centro):</label>
+    <input type="text" id="sentidoVia" placeholder="Ex: Gleba Palhano -> Centro">
+    
+    <label for="turnoSelect">Período de Contagem:</label>
+    <select id="turnoSelect">
+      <option value="manha">Manhã (07:00 às 08:30)</option>
+      <option value="tarde">Tarde (17:30 às 19:00)</option>
+    </select>
+    
+    <button class="btn-start" onclick="initApp()">IR PARA A CONTAGEM</button>
+  </div>
+
+  <!-- TELA DE CONTAGEM -->
+  <div id="countScreen">
+    <div class="status">
+      <div class="meta-info" id="metaInfo">...</div>
+      <div class="interval" id="interval">--h-- - --h--</div>
+      <div class="timer" id="timer">Pronto para iniciar</div>
+    </div>
+
+    <div class="grid">
+      <button class="btn-count" onclick="add('leves')">🚗 LEVES<span class="count" id="leves">0</span></button>
+      <button class="btn-count" onclick="add('motos')">🏍️ MOTOS<span class="count" id="motos">0</span></button>
+      <button class="btn-count" onclick="add('caminhoes')">🚛 CAMINHÕES<span class="count" id="caminhoes">0</span></button>
+      <button class="btn-count" onclick="add('onibus')">🚌 ÔNIBUS<span class="count" id="onibus">0</span></button>
+    </div>
+
+    <div class="controls">
+      <button onclick="startTimer()" style="background:#28a745">▶ INICIAR TIMER</button>
+      <button onclick="nextIntervalManual()" class="secondary">⏭ PULAR INTERVALO</button>
+      <button onclick="resetCurrent()" class="secondary" style="background:#ffc107; color:#000;">↺ ZERAR INTERVALO</button>
+      <button onclick="resetAll()" class="secondary" style="background:#dc3545; color:#fff;">⚠ NOVA CONTAGEM</button>
+      <button onclick="exportCSV()" style="grid-column: span 2; background:#17a2b8">⬇ EXPORTAR PLANILHA CSV</button>
+    </div>
+
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Intervalo</th><th>Leves</th><th>Motos</th><th>Cam.</th><th>Ônib.</th><th>Total</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const intervalsManha = ["07h00 - 07h15","07h15 - 07h30","07h30 - 07h45","07h45 - 08h00","08h00 - 08h15","08h15 - 08h30"];
+const intervalsTarde = ["17h30 - 17h45","17h45 - 18h00","18h00 - 18h15","18h15 - 18h30","18h30 - 18h45","18h45 - 19h00"];
+
+let activeIntervals = [];
+let dataContagem = [];
+let current = 0, running = false, startedAt = null, timerId = null;
+let dataColeta = "", estacao = "", sentido = "", turno = "";
+
+// Preenche a data de hoje por padrão
+document.getElementById('dataColeta').valueAsDate = new Date();
+
+function initApp() {
+  dataColeta = document.getElementById('dataColeta').value;
+  estacao = document.getElementById('estacaoSelect').value;
+  sentido = document.getElementById('sentidoVia').value.trim() || "Não Informado";
+  
+  let turnoVal = document.getElementById('turnoSelect').value;
+  turno = turnoVal === 'manha' ? "Manhã" : "Tarde";
+  activeIntervals = turnoVal === 'manha' ? intervalsManha : intervalsTarde;
+  
+  if(!dataColeta) { alert("Por favor, preencha a data da coleta."); return; }
+
+  dataContagem = activeIntervals.map(i => ({ intervalo: i, leves: 0, motos: 0, caminhoes: 0, onibus: 0 }));
+  current = 0;
+  
+  document.getElementById('setupScreen').style.display = 'none';
+  document.getElementById('countScreen').style.display = 'block';
+  
+  const [ano, mes, dia] = dataColeta.split('-');
+  const dataFormatada = `${dia}/${mes}/${ano}`;
+  document.getElementById('metaInfo').innerHTML = `<b>${estacao}</b><br>Data: ${dataFormatada} | Turno: ${turno}<br>Sentido: ${sentido}`;
+  
+  render();
+}
+
+function add(type) {
+  if (!running) { alert("Inicie o cronômetro para começar a contar!"); return; }
+  dataContagem[current][type]++;
+  if (navigator.vibrate) navigator.vibrate(20);
+  render();
+}
+
+function render() {
+  const d = dataContagem[current];
+  document.getElementById('interval').textContent = d.intervalo;
+  for (const k of ['leves', 'motos', 'caminhoes', 'onibus']) document.getElementById(k).textContent = d[k];
+  
+  document.getElementById('tbody').innerHTML = dataContagem.map(r => {
+    const total = r.leves + r.motos + r.caminhoes + r.onibus;
+    return `<tr><td>${r.intervalo}</td><td>${r.leves}</td><td>${r.motos}</td><td>${r.caminhoes}</td><td>${r.onibus}</td><td><b>${total}</b></td></tr>`;
+  }).join('');
+}
+
+function startTimer() {
+  if (running) return;
+  if (current >= activeIntervals.length) { 
+      alert('Contagem já concluída! Exporte o arquivo CSV.'); 
+      return; 
+  }
+  running = true; 
+  startedAt = Date.now(); 
+  timerId = setInterval(tick, 250); 
+  tick();
+}
+
+function tick() {
+  if (!running) return;
+  let elapsed = Date.now() - startedAt, remain = Math.max(0, 900000 - elapsed); // 900000 ms = 15 minutos
+  let sec = Math.ceil(remain / 1000);
+  document.getElementById('timer').textContent = `⏱ Tempo Restante: ${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+  
+  if (remain <= 0) nextInterval();
+}
+
+function nextInterval() {
+  if (current < activeIntervals.length - 1) {
+    // Vibra para avisar a troca de intervalo e passa automaticamente para o próximo
+    if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+    current++; 
+    startedAt = Date.now(); // Reinicia o tempo imediatamente
+    render();
+  } else {
+    // Finalizou o último intervalo do turno
+    clearInterval(timerId); 
+    running = false;
+    document.getElementById('timer').textContent = '✅ Coleta de dados finalizada!';
+    alert('ATENÇÃO: Todos os intervalos foram concluídos!\n\nPor favor, clique no botão "EXPORTAR PLANILHA CSV" para salvar os dados no seu celular.');
+  }
+}
+
+function nextIntervalManual() {
+  if (confirm("Deseja pular para o próximo intervalo de 15 minutos manualmente? O tempo será reiniciado.")) {
+    if(running) {
+        nextInterval();
+    } else {
+        if (current < activeIntervals.length - 1) {
+            current++;
+            render();
+        }
+    }
+  }
+}
+
+function resetCurrent() {
+  if (confirm("Tem certeza que deseja ZERAR todos os veículos contados neste intervalo de 15 minutos?")) {
+    dataContagem[current].leves = 0;
+    dataContagem[current].motos = 0;
+    dataContagem[current].caminhoes = 0;
+    dataContagem[current].onibus = 0;
+    render();
+  }
+}
+
+function resetAll() {
+  if (confirm("ATENÇÃO: Deseja apagar todos os dados e voltar para a tela inicial?")) {
+    clearInterval(timerId);
+    running = false;
+    startedAt = null;
+    document.getElementById('timer').textContent = 'Pronto para iniciar';
+    
+    document.getElementById('countScreen').style.display = 'none';
+    document.getElementById('setupScreen').style.display = 'block';
+  }
+}
+
+function exportCSV() {
+  const [ano, mes, dia] = dataColeta.split('-');
+  const dataFormatada = `${dia}/${mes}/${ano}`;
+  
+  let csv = `Projeto;TCC - Mobilidade Urbana\n`;
+  csv += `Data da Coleta;${dataFormatada}\n`;
+  csv += `Estacao;${estacao}\n`;
+  csv += `Sentido;${sentido}\n`;
+  csv += `Turno;${turno}\n\n`;
+  csv += 'Intervalo de Tempo;Automoveis / Leves;Motocicletas;Caminhoes;Onibus;Total Bruto\n';
+  
+  dataContagem.forEach(r => {
+    let total = r.leves + r.motos + r.caminhoes + r.onibus;
+    csv += `${r.intervalo};${r.leves};${r.motos};${r.caminhoes};${r.onibus};${total}\n`;
+  });
+  
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  
+  let nomeArquivo = `${estacao}_${dia}-${mes}_${turno}_${sentido}`.replace(/[^a-z0-9_]/gi, '_');
+  a.download = `${nomeArquivo}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+</script>
+</body>
+</html>
